@@ -144,16 +144,16 @@ SourceHabitat_500m <- SourceHabitat %>%
 SourceHabitat_1000m <- SourceHabitat %>% 
   filter(Buffer_m == 1000)
 
-### Visualize ####
-pairs(SourceHabitat_500m[, c("BeeFDisSiteYearSR", "BeeFDivSiteYearSR",
-                             "BeeDiversity", "BeeRichness", "BeeAbundance", 
-                             "deciduous_forest", "evergreen_forest", "grassland")])
-
 ### Prep combine Data ###
 ### 500 m is where we see effects of landscape and pyrodiversity ###
 pyroHabitat <- SourceHabitat_500m |> 
   select(Site, Year, SampleRound, deciduous_forest, evergreen_forest, grassland) |> 
   left_join(pyro_500m, by = c("Site", "Year", "SampleRound"))
+
+### Visualize ####
+pairs(pyroHabitat[, c("BeeFDisSiteYearSR", "BeeFDivSiteYearSR",
+                             "BeeDiversity", "BeeRichness", "BeeAbundance", "Pyrodiversity",
+                             "deciduous_forest", "evergreen_forest", "grassland")])
 
 #####################################################################
 ##  Multilevel Models
@@ -168,15 +168,32 @@ flowers <- bf(VegDiversity ~ scale(Pyrodiversity) + scale(GDD) + (1 | Site), fam
 ######Dispersion#######
 bees   <- bf(BeeFDisSiteYearSR  ~ scale(Pyrodiversity) + VegDiversity + 
                scale(grassland) + scale(deciduous_forest) + 
-               scale(evergreen_forest) +
                (1 | Site), family = skew_normal())
 
 ml_vegPyroBeeFDis <- fit_ml(
   flowers + bees, 
   data = pyroHabitat)
 
-mcmc_plot(ml_vegPyroBeeFDis)
-mcmc_trace(ml_vegPyroBeeFDis)
+# ### Model without evergreen_forest and compare model fit ##
+# bees   <- bf(BeeFDisSiteYearSR  ~ scale(Pyrodiversity) + VegDiversity + 
+#                scale(grassland) + scale(deciduous_forest) + 
+#                (1 | Site), family = skew_normal())
+# 
+# ml_vegPyroBeeFDis_NoEver <- fit_ml(
+#   flowers + bees, 
+#   data = pyroHabitat)
+# 
+# ml_vegPyroBeeFDis_loo <- loo(ml_vegPyroBeeFDis, reloo= TRUE)
+# ml_vegPyroBeeFDis_NoEver_loo <- loo(ml_vegPyroBeeFDis_NoEver, reloo= TRUE)
+# 
+# 
+# #Models are indistinguishable, leave out evergreen forest 
+# vegPyroBeeFDis_loo <- loo_compare(ml_vegPyroBeeFDis_loo, ml_vegPyroBeeFDis_NoEver_loo)
+
+
+
+# mcmc_plot(ml_vegPyroBeeFDis)
+# mcmc_trace(ml_vegPyroBeeFDis)
 
 ## To test for indirect association
 indirect_effect(ml_vegPyroBeeFDis, "b_VegDiversity_scalePyrodiversity", "b_BeeFDisSiteYearSR_scaleVegDiversity")
@@ -184,15 +201,14 @@ indirect_effect(ml_vegPyroBeeFDis, "b_VegDiversity_scalePyrodiversity", "b_BeeFD
 ######Divergence#######
 bees   <- bf(BeeFDivSiteYearSR  ~ scale(Pyrodiversity) + VegDiversity + 
                scale(grassland) + scale(deciduous_forest) + 
-               scale(evergreen_forest) +
                (1 | Site), family = skew_normal())
 
 ml_vegPyroBeeFDiv <- fit_ml(
   flowers + bees, 
   data = pyroHabitat)
 
-mcmc_plot(ml_vegPyroBeeFDiv)
-mcmc_trace(ml_vegPyroBeeFDiv)
+# mcmc_plot(ml_vegPyroBeeFDiv)
+# mcmc_trace(ml_vegPyroBeeFDiv)
 
 ## To test for indirect association
 indirect_effect(ml_vegPyroBeeFDiv, "b_VegDiversity_scalePyrodiversity", "b_BeeFDivSiteYearSR_scaleVegDiversity")
@@ -200,31 +216,46 @@ indirect_effect(ml_vegPyroBeeFDiv, "b_VegDiversity_scalePyrodiversity", "b_BeeFD
 #######Diversity#########
 bees   <- bf(BeeDiversity ~ scale(Pyrodiversity) + VegDiversity + 
                scale(grassland) + scale(deciduous_forest) +
-               # scale(evergreen_forest) +
                (1 | Site), family = skew_normal())
 
 ml_vegPyroBeeDiversity <- fit_ml(
   flowers + bees, 
   data = pyroHabitat)
 
-mcmc_plot(ml_vegPyroBeeDiversity)
-mcmc_trace(ml_vegPyroBeeDiversity)
+# mcmc_plot(ml_vegPyroBeeDiversity)
+# mcmc_trace(ml_vegPyroBeeDiversity)
+
+# # ### Model without evergreen_forest and compare model fit ##
+# bees   <- bf(BeeDiversity  ~ scale(Pyrodiversity) + VegDiversity +
+#                scale(grassland) + scale(deciduous_forest) +
+#                scale(evergreen_forest) +
+#                (1 | Site), family = skew_normal())
+# 
+# ml_vegPyroBeeDiversity_Ever <- fit_ml(
+#   flowers + bees,
+#   data = pyroHabitat)
+# 
+# ml_vegPyroBeeDiversity_loo <- loo(ml_vegPyroBeeDiversity, reloo= TRUE)
+# ml_vegPyroBeeDiversity_Ever_loo <- loo(ml_vegPyroBeeDiversity_Ever, reloo= TRUE)
+# # 
+# # 
+# # #Models are indistinguishable, leave out evergreen forest
+# vegPyroBeeDiversity_loo <- loo_compare(ml_vegPyroBeeDiversity_loo, ml_vegPyroBeeDiversity_Ever_loo)
 
 ## To test for indirect association
-indirect_effect(ml_vegPyroBeeDiversity, "b_VegDiversity_scalePyrodiversity", "b_BeeDiversity_scaleVegDiversity")
+indirect_effect(ml_vegPyroBeeDiversity, "b_VegDiversity_scalePyrodiversity", "b_BeeDiversity_VegDiversity")
 
 #######Interaction Diversity###########
 bees   <- bf(IntDiversitySiteYearSR ~ scale(Pyrodiversity) + VegDiversity +
                scale(grassland) + scale(deciduous_forest) +
-               scale(evergreen_forest) +
                (1 | Site), family = gaussian())
 
 ml_vegPyroIntDiversity <- fit_ml(
   flowers + bees, 
   data = pyroHabitat)
 
-mcmc_plot(ml_vegPyroIntDiversity)
-mcmc_trace(ml_vegPyroIntDiversity)
+# mcmc_plot(ml_vegPyroIntDiversity)
+# mcmc_trace(ml_vegPyroIntDiversity)
 
 ## To test for indirect association
 indirect_effect(ml_vegPyroIntDiversity, "b_VegDiversity_scalePyrodiversity", "b_IntDiversitySiteYearSR_scaleVegDiversity")
@@ -232,15 +263,14 @@ indirect_effect(ml_vegPyroIntDiversity, "b_VegDiversity_scalePyrodiversity", "b_
 #######Niche Overlap###########
 bees   <- bf(NicheOverlap ~ scale(Pyrodiversity) + VegDiversity +
                scale(grassland) + scale(deciduous_forest) +
-               scale(evergreen_forest) +
                (1 | Site), family = gaussian())
 
 ml_vegPyroNiche <- fit_ml(
   flowers + bees, 
   data = pyroHabitat)
 
-mcmc_plot(ml_vegPyroNiche)
-mcmc_trace(ml_vegPyroNiche)
+# mcmc_plot(ml_vegPyroNiche)
+# mcmc_trace(ml_vegPyroNiche)
 
 ## To test for indirect association
 indirect_effect(ml_vegPyroNiche, "b_VegDiversity_scalePyrodiversity", "b_NicheOverlap_scaleVegDiversity")
@@ -276,7 +306,7 @@ savePPCheck(ML_Models,
 ML_files <- list.files("brms_models/pisgah/ML_Models", pattern = "\\.rds$", full.names = TRUE)
 
 
-models_ML <- setNames(
+ML_Models <- setNames(
   lapply(ML_files, readRDS),
   tools::file_path_sans_ext(basename(ML_files)))
 
@@ -393,6 +423,14 @@ m_pyroFDis_250m <- fit_one(
   pp_type = "dens_overlay"
 )
 
+m_pyroFDis_1000m_loo <- loo(m_pyroFDis_1000m, reloo = TRUE)
+
+m_pyroFDis_500m_loo <- loo(m_pyroFDis_500m, reloo = TRUE)
+
+m_pyroFDis_250m_loo <- loo(m_pyroFDis_250m, reloo = TRUE)
+
+m_pyroFDis_loo <- loo_compare(m_pyroFDis_1000m_loo, m_pyroFDis_500m_loo, m_pyroFDis_250m_loo)
+
 ####### Divergence #######
 m_pyroFDiv_1000m <- fit_one(
   resp = "BeeFDivSiteYearSR",
@@ -422,6 +460,8 @@ m_pyroFDiv_250m <- fit_one(
   pp_type = "dens_overlay"
 )
 
+loo_compare(m_pyroFDiv_1000m, m_pyroFDiv_500m, m_pyroFDiv_250m)
+
 ######### Diversity ##########
 m_pyroPollDiversity_1000m <- fit_one(
   resp = "BeeDiversity",
@@ -447,6 +487,8 @@ m_pyroPollDiversity_250m <- fit_one(
   pp_type = "dens_overlay"
 )
 
+loo_compare(m_pyroPollDiversity_1000m, m_pyroPollDiversity_500m, m_pyroPollDiversity_250m)
+
 ######### Richness ###########
 m_pyroPollRichness_1000m <- fit_one(
   resp = "BeeRichness",
@@ -471,6 +513,8 @@ m_pyroPollRichness_250m <- fit_one(
   family = skew_normal(),
   pp_type = "dens_overlay"
 )
+
+loo_compare(m_pyroPollRichness_1000m, m_pyroPollRichness_500m, m_pyroPollRichness_250m)
 
 ######## Abundance #########
 m_pyroAbundance_1000m <- fit_one(
@@ -723,6 +767,15 @@ m_RichnessHabitat250m <- fit_one(
   family = skew_normal(),
   pp_type = "dens_overlay"
 )
+
+m_RichnessHabitat1000m_loo <- loo(m_RichnessHabitat1000m, reloo = TRUE)
+
+m_RichnessHabitat500m_loo <- loo(m_RichnessHabitat500m, reloo = TRUE)
+
+m_RichnessHabitat250m_loo <- loo(m_RichnessHabitat250m, reloo = TRUE)
+
+m_RichnessHabitat_loo <- loo_compare(m_RichnessHabitat1000m_loo, m_RichnessHabitat500m_loo, m_RichnessHabitat250m_loo)
+
 
 ####### Abundance ########
 m_AbundHabitat1000m <- fit_one(
@@ -1393,18 +1446,16 @@ plot_models_pyrodiv(models_pyro, metrics = c("Pyrodivspec.netis", "PyrodivFEve")
 
 
 # Same order as names(models_ML)
-ylabs <- c("Functional Dispersion", "Functional Divergence", "Bee Diversity",
-           "Interaction Diversity", "Niche Overlap")
+ylabs <- names(ML_Models)
 
 # Predictor -> bee metric, one panel per model
-plotsPyro      <- plot_effect(models_ML, "Pyrodiversity",    y_label = ylabs, colour = "#E69F00")
-plotsFloral    <- plot_effect(models_ML, "VegDiversity",     y_label = ylabs, colour = "#009E73",
+plotsPyro      <- plot_effect(ML_Models, "Pyrodiversity",    y_label = ylabs, colour = "#E69F00")
+plotsFloral    <- plot_effect(ML_Models, "VegDiversity",     y_label = ylabs, colour = "#009E73",
                               x_label = "Floral Diversity")
-plotsPrairie   <- plot_effect(models_ML, "grassland",        y_label = ylabs, x_label = "Prairie (ha)")
-plotsDeciduous <- plot_effect(models_ML, "deciduous_forest", y_label = ylabs, x_label = "Deciduous Forest (ha)")
-plotsEvergreen <- plot_effect(models_ML, "evergreen_forest", y_label = ylabs, x_label = "Evergreen Forest (ha)")
+plotsPrairie   <- plot_effect(ML_Models, "grassland",        y_label = ylabs, x_label = "Prairie (ha)")
+plotsDeciduous <- plot_effect(ML_Models, "deciduous_forest", y_label = ylabs, x_label = "Deciduous Forest (ha)")
 
 # Pyrodiversity -> Floral Diversity (the flowers submodel, from any one fit)
-p_veg <- plot_effect(models_ML[[1]], "Pyrodiversity", resp = "VegDiversity",
+p_veg <- plot_effect(ML_Models[[1]], "Pyrodiversity", resp = "VegDiversity",
                      y_label = "Floral Diversity", colour = "#009E73")
 
