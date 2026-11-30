@@ -460,7 +460,14 @@ m_pyroFDiv_250m <- fit_one(
   pp_type = "dens_overlay"
 )
 
-loo_compare(m_pyroFDiv_1000m, m_pyroFDiv_500m, m_pyroFDiv_250m)
+m_pyroFDiv_1000m_loo <- loo(m_pyroFDiv_1000m, reloo = TRUE)
+
+m_pyroFDiv_500m_loo <- loo(m_pyroFDiv_500m, reloo = TRUE)
+
+m_pyroFDiv_250m_loo <- loo(m_pyroFDiv_250m, reloo = TRUE)
+
+m_pyroFDiv_loo <- loo_compare(m_pyroFDiv_1000m_loo, m_pyroFDiv_500m_loo, m_pyroFDiv_250m_loo)
+
 
 ######### Diversity ##########
 m_pyroPollDiversity_1000m <- fit_one(
@@ -486,6 +493,12 @@ m_pyroPollDiversity_250m <- fit_one(
   family = gaussian(),
   pp_type = "dens_overlay"
 )
+
+m_pyroPollDiversity_1000m <- loo(m_pyroPollDiversity_1000m, reloo = TRUE)
+
+m_pyroPollDiversity_500m <- loo(m_pyroPollDiversity_500m, reloo = TRUE)
+
+m_pyroPollDiversity_250m <- loo(m_pyroPollDiversity_250m, reloo = TRUE)
 
 loo_compare(m_pyroPollDiversity_1000m, m_pyroPollDiversity_500m, m_pyroPollDiversity_250m)
 
@@ -513,6 +526,12 @@ m_pyroPollRichness_250m <- fit_one(
   family = skew_normal(),
   pp_type = "dens_overlay"
 )
+
+m_pyroPollRichness_1000m <- loo(m_pyroPollRichness_1000m, reloo = TRUE)
+
+m_pyroPollRichness_500m <- loo(m_pyroPollRichness_500m, reloo = TRUE)
+
+m_pyroPollRichness_250m <- loo(m_pyroPollRichness_250m, reloo = TRUE)
 
 loo_compare(m_pyroPollRichness_1000m, m_pyroPollRichness_500m, m_pyroPollRichness_250m)
 
@@ -831,6 +850,14 @@ m_IntRichnessHabitat250m <- fit_one(
   pp_type = "dens_overlay"
 )
 
+m_IntRichnessHabitat1000m_loo <- loo(m_IntRichnessHabitat1000m, reloo = TRUE)
+
+m_IntRichnessHabitat500m_loo <- loo(m_IntRichnessHabitat500m, reloo = TRUE)
+
+m_IntRichnessHabitat250m_loo <- loo(m_IntRichnessHabitat250m, reloo = TRUE)
+
+m_RichnessHabitat_loo <- loo_compare(m_IntRichnessHabitat1000m_loo, m_IntRichnessHabitat500m_loo, m_IntRichnessHabitat250m_loo)
+
 ###### Interaction Diversity ######
 m_IntDiversityHabitat1000m <- fit_one(
   resp = "IntDiversitySiteYearSR",
@@ -858,7 +885,6 @@ m_IntDiversityHabitat250m <- fit_one(
 )
 
 ###### Unique Interactions ######
-
 ## 14 divergent transitions
 ## 95% posterior support for positive relationship with grassland
 m_UniqIntHabitat1000m <- fit_one(
@@ -1459,3 +1485,16 @@ plotsDeciduous <- plot_effect(ML_Models, "deciduous_forest", y_label = ylabs, x_
 p_veg <- plot_effect(ML_Models[[1]], "Pyrodiversity", resp = "VegDiversity",
                      y_label = "Floral Diversity", colour = "#009E73")
 
+##### Plot Indirect Effects #######
+
+resp_names <- c("Bee Diversity"         = "BeeDiversity",
+                "Functional Dispersion" = "BeeFDisSiteYearSR",
+                "Functional Divergence" = "BeeFDivSiteYearSR",
+                "Interaction Diversity" = "IntDiversitySiteYearSR",
+                "Niche Overlap (HL)"    = "NicheOverlap")
+
+indirectPlots <- purrr::imap(ML_Models, function(fit, nm)
+  plot_indirect(fit, resp = resp_names[[nm]], y_label = nm,
+                        x_label = "Pyrodiversity"))
+
+patchwork::wrap_plots(indirectPlots, ncol = 3)
