@@ -155,6 +155,9 @@ pairs(pyroHabitat[, c("BeeFDisSiteYearSR", "BeeFDivSiteYearSR",
                              "BeeDiversity", "BeeRichness", "BeeAbundance", "Pyrodiversity",
                              "deciduous_forest", "evergreen_forest", "grassland")])
 
+
+  
+
 #####################################################################
 ##  Multilevel Models
 # Does more diverse fire history lead to more diverse flowers?
@@ -163,7 +166,7 @@ pairs(pyroHabitat[, c("BeeFDisSiteYearSR", "BeeFDivSiteYearSR",
 
 #####################################################################
 ## Floral Model
-flowers <- bf(VegDiversity ~ scale(Pyrodiversity) + scale(GDD) + (1 | Site), family = skew_normal())
+flowers <- bf(VegDiversity ~ scale(Pyrodiversity) + scale(poly(GDD,2)) + (1 | Site), family = skew_normal())
 
 ######Dispersion#######
 bees   <- bf(BeeFDisSiteYearSR  ~ scale(Pyrodiversity) + VegDiversity + 
@@ -245,6 +248,21 @@ ml_vegPyroBeeDiversity <- fit_ml(
 ## To test for indirect association
 indirect_effect(ml_vegPyroBeeDiversity, "b_VegDiversity_scalePyrodiversity", "b_BeeDiversity_VegDiversity")
 
+#######Richness#########
+bees   <- bf(BeeRichness ~ scale(Pyrodiversity) + VegDiversity + 
+               scale(grassland) + scale(deciduous_forest) +
+               (1 | Site), family = skew_normal())
+
+ml_vegPyroBeeRichness <- fit_ml(
+  flowers + bees, 
+  data = pyroHabitat)
+
+mcmc_plot(ml_vegPyroBeeRichness)
+mcmc_trace(ml_vegPyroBeeRichness)
+
+## To test for indirect association
+indirect_effect(ml_vegPyroBeeRichness, "b_VegDiversity_scalePyrodiversity", "b_BeeRichness_VegDiversity")
+
 #######Interaction Diversity###########
 bees   <- bf(IntDiversitySiteYearSR ~ scale(Pyrodiversity) + VegDiversity +
                scale(grassland) + scale(deciduous_forest) +
@@ -281,6 +299,7 @@ ML_Models <- list(
   "Functional Dispersion"  = ml_vegPyroBeeFDis,
   "Functional Divergence"  = ml_vegPyroBeeFDiv,
   "Bee Diversity"          = ml_vegPyroBeeDiversity,
+  "Bee Richness"           = ml_vegPyroBeeRichness,
   "Interaction Diversity"  = ml_vegPyroIntDiversity,
   "Niche Overlap (HL)"     = ml_vegPyroNiche
 )
@@ -1347,129 +1366,126 @@ purrr::iwalk(ml_predictors, function(xinfo, nm) {
 #Color blind safe
 c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "#000000")
 
-# Plot pyrodiversity model
-plotsPyro <- plotNiceModels(models_ML,
-                            sig_table    = ml_sigs,
-                            ncol         = 3,
-                            focal_var    = "Pyrodiversity",
-                            focal_scaled = "scale(Pyrodiversity)",
-                            x_label      = "Pyrodiversity",
-                            y_label      = c(
-                              "Bee Abundance",
-                              "Bee Diversity",
-                              "Bee Richness",
-                              "Functional Dispersion",
-                              "Functional Divergence"),
-                            lookup_term    = "scalePyrodiversity",
-                            sig_only_solid = TRUE,
-                            colour         = "#E69F00")
-
-# Plot Evergreen Forest
-plotsEvergreen <- plotNiceModels(models_ML, 
-                                 sig_table    = ml_sigs, 
-                                 ncol         = 3,
-                                 focal_var    = "evergreen_forest",           
-                                 focal_scaled = "scale(evergreen_forest)",   
-                                 x_label      = "Evergreen Forest (ha)",
-                                 y_label = c(
-                                   "Bee Abundance",
-                                   "Bee Diversity",
-                                   "Bee Richness",
-                                   "Functional Dispersion",
-                                   "Functional Divergence"),
-                                 lookup_term  = "scaleevergreen_forest",
-                                 sig_only_solid = TRUE,
-                                 colour = "#0072B2")
-
-# Plot Deciduous Forest
-plotsDeciduous <- plotNiceModels(models_ML, 
-                                 sig_table    = ml_sigs, 
-                                 ncol         = 3,
-                                 focal_var    = "deciduous_forest",           
-                                 focal_scaled = "scale(deciduous_forest)",   
-                                 x_label      = "Deciduous Forest (ha)",
-                                 y_label = c(
-                                   "Bee Abundance",
-                                   "Bee Diversity",
-                                   "Bee Richness",
-                                   "Functional Dispersion",
-                                   "Functional Divergence"),
-                                 lookup_term  = "scaledeciduous_forest",
-                                 sig_only_solid = TRUE,
-                                 colour = "#0072B2")
-
-# Plot Prairie
-plotsPrairie <- plotNiceModels(models_ML, 
-                               sig_table    = ml_sigs, 
-                               ncol         = 3,
-                               focal_var    = "grassland",           
-                               focal_scaled = "scale(grassland)",   
-                               x_label      = "Prairie (ha)",
-                               y_label = c(
-                                 "Bee Abundance",
-                                 "Bee Diversity",
-                                 "Bee Richness",
-                                 "Functional Dispersion",
-                                 "Functional Divergence"),
-                               lookup_term  = "scaledeciduous_forest",
-                               sig_only_solid = TRUE,
-                               colour = "#0072B2")
-
-# Plot Floral Diversity Predictor
-plotsFloral <- plotNiceModels(models_ML, 
-                               sig_table    = ml_sigs, 
-                               ncol         = 3,
-                               focal_var    = "VegDiversity",           
-                               focal_scaled = "scale(VegDiversity)",   
-                               x_label      = "VegDiversity",
-                               y_label = c(
-                                 "Bee Abundance",
-                                 "Bee Diversity",
-                                 "Bee Richness",
-                                 "Functional Dispersion",
-                                 "Functional Divergence"),
-                               lookup_term  = "scaleVegDiversity",
-                               sig_only_solid = TRUE,
-                               colour = "#009E73")
-
-# Plot Floral Diversity Response
-plotsVegResp <- plot_marginal_effect(
-  models_ML[[1]],
-  focal_var    = "Pyrodiversity",
-  focal_scaled = "scale(Pyrodiversity)",
-  resp         = "VegDiversity",
-  x_label      = "Pyrodiversity",
-  y_label      = "Floral Diversity",
-  sig_table    = ml_sigs,
-  response     = "Functional Dispersion",   
-  lookup_term  = "scalePyrodiversity",    
-  colour       = "#009E73"
-)
-
-
-ggsave(filename = "PyroFDPlots.jpg", plot = plotsPyro, 
-       path = "figures/pisgah/pyro/all_metrics/", width = 10, height = 6)
-
-ggsave(filename = "PyroFDPlots.jpg", plot = plotsVegResp, 
-       path = "figures/pisgah/pyro/all_metrics/", width = 10, height = 6)
-
-ggsave(filename = "Prairie.jpg", plot = plotsPrairie, 
-       path = "figures/pisgah/landscape/all_metrics/", width = 10, height = 6)
-
-ggsave(filename = "Evergreen.jpg", plot = plotsEvergreen, 
-       path = "figures/pisgah/landscape/all_metrics/", width = 10, height = 6)
-
-ggsave(filename = "Deciduous.jpg", plot = plotsDeciduous, 
-       path = "figures/pisgah/landscape/all_metrics/", width = 10, height = 6)
-
-ggsave(filename = "FloralDiversity.jpg", plot = plotsFloral, 
-       path = "figures/pisgah/Floral/all_metrics/", width = 10, height = 6)
-
-# Subset
-plot_models_pyrodiv(models_pyro, metrics = c("Pyrodivspec.netis", "PyrodivFEve"))
-
-
-
+# # Plot pyrodiversity model
+# plotsPyro <- plotNiceModels(models_ML,
+#                             sig_table    = ml_sigs,
+#                             ncol         = 3,
+#                             focal_var    = "Pyrodiversity",
+#                             focal_scaled = "scale(Pyrodiversity)",
+#                             x_label      = "Pyrodiversity",
+#                             y_label      = c(
+#                               "Bee Abundance",
+#                               "Bee Diversity",
+#                               "Bee Richness",
+#                               "Functional Dispersion",
+#                               "Functional Divergence"),
+#                             lookup_term    = "scalePyrodiversity",
+#                             sig_only_solid = TRUE,
+#                             colour         = "#E69F00")
+# 
+# # Plot Evergreen Forest
+# plotsEvergreen <- plotNiceModels(models_ML, 
+#                                  sig_table    = ml_sigs, 
+#                                  ncol         = 3,
+#                                  focal_var    = "evergreen_forest",           
+#                                  focal_scaled = "scale(evergreen_forest)",   
+#                                  x_label      = "Evergreen Forest (ha)",
+#                                  y_label = c(
+#                                    "Bee Abundance",
+#                                    "Bee Diversity",
+#                                    "Bee Richness",
+#                                    "Functional Dispersion",
+#                                    "Functional Divergence"),
+#                                  lookup_term  = "scaleevergreen_forest",
+#                                  sig_only_solid = TRUE,
+#                                  colour = "#0072B2")
+# 
+# # Plot Deciduous Forest
+# plotsDeciduous <- plotNiceModels(models_ML, 
+#                                  sig_table    = ml_sigs, 
+#                                  ncol         = 3,
+#                                  focal_var    = "deciduous_forest",           
+#                                  focal_scaled = "scale(deciduous_forest)",   
+#                                  x_label      = "Deciduous Forest (ha)",
+#                                  y_label = c(
+#                                    "Bee Abundance",
+#                                    "Bee Diversity",
+#                                    "Bee Richness",
+#                                    "Functional Dispersion",
+#                                    "Functional Divergence"),
+#                                  lookup_term  = "scaledeciduous_forest",
+#                                  sig_only_solid = TRUE,
+#                                  colour = "#0072B2")
+# 
+# # Plot Prairie
+# plotsPrairie <- plotNiceModels(models_ML, 
+#                                sig_table    = ml_sigs, 
+#                                ncol         = 3,
+#                                focal_var    = "grassland",           
+#                                focal_scaled = "scale(grassland)",   
+#                                x_label      = "Prairie (ha)",
+#                                y_label = c(
+#                                  "Bee Abundance",
+#                                  "Bee Diversity",
+#                                  "Bee Richness",
+#                                  "Functional Dispersion",
+#                                  "Functional Divergence"),
+#                                lookup_term  = "scaledeciduous_forest",
+#                                sig_only_solid = TRUE,
+#                                colour = "#0072B2")
+# 
+# # Plot Floral Diversity Predictor
+# plotsFloral <- plotNiceModels(models_ML, 
+#                                sig_table    = ml_sigs, 
+#                                ncol         = 3,
+#                                focal_var    = "VegDiversity",           
+#                                focal_scaled = "scale(VegDiversity)",   
+#                                x_label      = "VegDiversity",
+#                                y_label = c(
+#                                  "Bee Abundance",
+#                                  "Bee Diversity",
+#                                  "Bee Richness",
+#                                  "Functional Dispersion",
+#                                  "Functional Divergence"),
+#                                lookup_term  = "scaleVegDiversity",
+#                                sig_only_solid = TRUE,
+#                                colour = "#009E73")
+# 
+# # Plot Floral Diversity Response
+# plotsVegResp <- plot_marginal_effect(
+#   models_ML[[1]],
+#   focal_var    = "Pyrodiversity",
+#   focal_scaled = "scale(Pyrodiversity)",
+#   resp         = "VegDiversity",
+#   x_label      = "Pyrodiversity",
+#   y_label      = "Floral Diversity",
+#   sig_table    = ml_sigs,
+#   response     = "Functional Dispersion",   
+#   lookup_term  = "scalePyrodiversity",    
+#   colour       = "#009E73"
+# )
+# 
+# 
+# ggsave(filename = "PyroFDPlots.jpg", plot = plotsPyro, 
+#        path = "figures/pisgah/pyro/all_metrics/", width = 10, height = 6)
+# 
+# ggsave(filename = "PyroFDPlots.jpg", plot = plotsVegResp, 
+#        path = "figures/pisgah/pyro/all_metrics/", width = 10, height = 6)
+# 
+# ggsave(filename = "Prairie.jpg", plot = plotsPrairie, 
+#        path = "figures/pisgah/landscape/all_metrics/", width = 10, height = 6)
+# 
+# ggsave(filename = "Evergreen.jpg", plot = plotsEvergreen, 
+#        path = "figures/pisgah/landscape/all_metrics/", width = 10, height = 6)
+# 
+# ggsave(filename = "Deciduous.jpg", plot = plotsDeciduous, 
+#        path = "figures/pisgah/landscape/all_metrics/", width = 10, height = 6)
+# 
+# ggsave(filename = "FloralDiversity.jpg", plot = plotsFloral, 
+#        path = "figures/pisgah/Floral/all_metrics/", width = 10, height = 6)
+# 
+# # Subset
+# plot_models_pyrodiv(models_pyro, metrics = c("Pyrodivspec.netis", "PyrodivFEve"))
 
 # Same order as names(models_ML)
 ylabs <- names(ML_Models)
@@ -1485,16 +1501,64 @@ plotsDeciduous <- plot_effect(ML_Models, "deciduous_forest", y_label = ylabs, x_
 p_veg <- plot_effect(ML_Models[[1]], "Pyrodiversity", resp = "VegDiversity",
                      y_label = "Floral Diversity", colour = "#009E73")
 
-##### Plot Indirect Effects #######
 
-resp_names <- c("Bee Diversity"         = "BeeDiversity",
-                "Functional Dispersion" = "BeeFDisSiteYearSR",
-                "Functional Divergence" = "BeeFDivSiteYearSR",
-                "Interaction Diversity" = "IntDiversitySiteYearSR",
-                "Niche Overlap (HL)"    = "NicheOverlap")
+dir.create("figures/pisgah/all_metrics/", recursive = TRUE, showWarnings = FALSE)
 
-indirectPlots <- purrr::imap(ML_Models, function(fit, nm)
-  plot_indirect(fit, resp = resp_names[[nm]], y_label = nm,
-                        x_label = "Pyrodiversity"))
+ggsave(filename = "PyroFDPlots.jpg", plot = plotsPyro, 
+       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
 
-patchwork::wrap_plots(indirectPlots, ncol = 3)
+ggsave(filename = "Prairie.jpg", plot = plotsPrairie, 
+       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+
+ggsave(filename = "Deciduous.jpg", plot = plotsDeciduous, 
+       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+
+ggsave(filename = "floraldiversity.jpg", plot = plotsFloral, 
+       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+
+ggsave(filename = "floralPyro.jpg", plot = p_veg, 
+       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+
+
+## Create hisgtogram
+pisgah_hist <- ggplot(pyroHabitat, aes(x = Pyrodiversity)) +
+  geom_histogram(
+    binwidth = 0.1,        
+    boundary = 0,          
+    fill = "grey70",
+    color = "black",
+    linewidth = 0.3
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0.02, 0.02))) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.05))) +  
+  labs(
+    x = "Pyrodiversity",
+    y = "Frequency",
+    title = "Willamette Valley Prairies"
+  ) +
+  theme_classic(base_size = 12) +
+  theme(
+    axis.text  = element_text(size = 22, color = "black"),
+    axis.title = element_text(size = 24),
+    plot.title = element_text(size = 24, hjust= 0.5, face = "bold"),
+    axis.line  = element_line(linewidth = 0.5),
+    axis.ticks = element_line(linewidth = 0.5, color = "black"),
+    plot.margin = margin(8, 12, 8, 8)
+  )
+
+ggsave("figures/pisgah/all_metrics/pisgah_pyrodiversity_hist.png", pisgah_hist,
+       width = 6.5, height = 6, units = "in", dpi = 600)
+# 
+# ##### Plot Indirect Effects #######
+# 
+# resp_names <- c("Bee Diversity"         = "BeeDiversity",
+#                 "Functional Dispersion" = "BeeFDisSiteYearSR",
+#                 "Functional Divergence" = "BeeFDivSiteYearSR",
+#                 "Interaction Diversity" = "IntDiversitySiteYearSR",
+#                 "Niche Overlap (HL)"    = "NicheOverlap")
+# 
+# indirectPlots <- purrr::imap(ML_Models, function(fit, nm)
+#   plot_indirect(fit, resp = resp_names[[nm]], y_label = nm,
+#                         x_label = "Pyrodiversity"))
+# 
+# patchwork::wrap_plots(indirectPlots, ncol = 3)
