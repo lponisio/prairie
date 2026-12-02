@@ -281,8 +281,8 @@ indirect_effect(ml_vegPyroNiche, "b_VegDiversity_scalePyrodiversity", "b_NicheOv
 
 ## To save models
 ML_Models <- list(
-  "Functional Dispersion"  = ml_vegPyroBeeFDis,
-  "Functional Divergence"  = ml_vegPyroBeeFDiv,
+  "Life History Dispersion"  = ml_vegPyroBeeFDis,
+  "Life History Divergence"  = ml_vegPyroBeeFDiv,
   "Bee Diversity"          = ml_vegPyroBeeDiversity,
   "Interaction Diversity"  = ml_vegPyroIntDiversity,
   "Niche Overlap"     = ml_vegPyroNiche
@@ -1472,8 +1472,8 @@ c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "
 # plot_models_pyrodiv(models_pyro, metrics = c("Pyrodivspec.netis", "PyrodivFEve"))
 
 ## Reorder
-new_order <- c("Bee Diversity", "Interaction Diversity", "Functional Dispersion",
-               "Functional Divergence", "Niche Overlap")
+new_order <- c("Bee Diversity", "Interaction Diversity", "Life History Dispersion",
+               "Life History Divergence", "Niche Overlap")
 
 ML_Models <- ML_Models[new_order]
 
@@ -1496,16 +1496,16 @@ p_veg <- plot_effect(ML_Models[[1]], "Pyrodiversity", resp = "VegDiversity",
 dir.create("figures/pisgah/all_metrics/", recursive = TRUE, showWarnings = FALSE)
 
 ggsave(filename = "PyroFDPlots.jpg", plot = plotsPyro, 
-       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+       path = "figures/pisgah/all_metrics/", width = 12, height = 10)
 
 ggsave(filename = "Prairie.jpg", plot = plotsPrairie, 
-       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+       path = "figures/pisgah/all_metrics/", width = 12, height = 10)
 
 ggsave(filename = "Deciduous.jpg", plot = plotsDeciduous, 
-       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+       path = "figures/pisgah/all_metrics/", width = 12, height = 10)
 
 ggsave(filename = "floraldiversity.jpg", plot = plotsFloral, 
-       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
+       path = "figures/pisgah/all_metrics/", width = 8, height = 6)
 
 ggsave(filename = "floralPyro.jpg", plot = p_veg, 
        path = "figures/pisgah/all_metrics/", width = 10, height = 6)
