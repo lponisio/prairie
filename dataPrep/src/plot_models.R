@@ -293,7 +293,7 @@ plot_path_effects <- function(fit,
 plot_effect <- function(fits, focal, resp = NULL, data = NULL,
                         x_label = focal, y_label = NULL,
                         colour = "#0072B2", ci = 0.95, p_cut = 0.95,
-                        n = 100, ncol = 3) {
+                        n = 100, ncol = 2) {
   
   # A list of fits gives one panel per fit
   if (!inherits(fits, "brmsfit")) {
@@ -362,5 +362,53 @@ plot_effect <- function(fits, focal, resp = NULL, data = NULL,
     theme(axis.text = element_text(size = 14), axis.title = element_text(size = 14))
 }
 
-## Color Safe Pallette
-pal <- c("#0072B2", "#E69F00", "#56B4E9", "#CC79A7")
+## This function plots indirect effects by multplying posterior draws and dividing by the standard deviation
+plot_indirect <- function(fit, resp, mediator = "VegDiversity",
+                                  focal = "Pyrodiversity",
+                                  x_label = focal, y_label = resp,
+                                  colour = "#E69F00", ci = 0.95, p_cut = 0.95,
+                                  n = 100, jitter = 0.01) {
+  d   <- as_draws_df(fit)
+  dat <- fit$data
+  vars  <- variables(d)
+  pre   <- paste0("b_", resp, "_")
+  terms <- setdiff(substring(vars[startsWith(vars, pre)], nchar(pre) + 1), "Intercept")
+  clean <- function(x) gsub("[^[:alnum:]_.]", "", x)
+  
+  # scaling the model used for the focal predictor
+  z  <- dat[[paste0("scale(", focal, ")")]]
+  sc <- attr(z, "scaled:center"); ss <- attr(z, "scaled:scale")
+  raw <- as.numeric(z) * ss + sc
+  
+  # a x b, drawn jointly
+  a   <- d[[paste0("b_", mediator, "_scale", focal)]]     # pyro -> mediator
+  b   <- d[[paste0(pre, mediator)]]                       # mediator -> response
+  ab  <- a * b                                            # indirect effect per 1 SD
+  
+  # response at the mean of every predictor (direct path included, held fixed)
+  base <- d[[paste0(pre, "Intercept")]]
+  for (tm in terms) {
+    col <- names(dat)[match(tm, clean(names(dat)))]
+    if (!is.na(col)) base <- base + d[[paste0(pre, tm)]] * mean(as.numeric(dat[[col]]), na.rm = TRUE)
+  }
+  
+  # line: median anchor + indirect slope, so the ribbon shows only a*b uncertainty
+  x   <- seq(min(raw), max(raw), length.out = n)
+  mu  <- outer(rep(median(base), length(ab)), rep(1, n)) + outer(ab, (x - sc) / ss)
+  q   <- (1 - ci) / 2
+  line <- data.frame(x = x, est = apply(mu, 2, median),
+                     lo = apply(mu, 2, quantile, q), hi = apply(mu, 2, quantile, 1 - q))
+  
+  lt <- if (max(mean(ab > 0), mean(ab < 0)) >= p_cut) "solid" else "dashed"
+  
+  ggplot(line, aes(x, est)) +
+    geom_ribbon(aes(ymin = lo, ymax = hi), fill = colour, alpha = 0.15) +
+    geom_point(data = data.frame(x = raw, y = as.numeric(dat[[resp]])), aes(x, y),
+               colour = colour, alpha = 0.7, size = 2,
+               position = position_jitter(width = jitter, height = 0)) +
+    geom_line(linewidth = 1, linetype = lt) +
+    labs(x = x_label, y = y_label) +
+    theme_classic() +
+    theme(axis.text = element_text(size = 14), axis.title = element_text(size = 14))
+}
+
