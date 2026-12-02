@@ -248,21 +248,6 @@ ml_vegPyroBeeDiversity <- fit_ml(
 ## To test for indirect association
 indirect_effect(ml_vegPyroBeeDiversity, "b_VegDiversity_scalePyrodiversity", "b_BeeDiversity_VegDiversity")
 
-#######Richness#########
-bees   <- bf(BeeRichness ~ scale(Pyrodiversity) + VegDiversity + 
-               scale(grassland) + scale(deciduous_forest) +
-               (1 | Site), family = skew_normal())
-
-ml_vegPyroBeeRichness <- fit_ml(
-  flowers + bees, 
-  data = pyroHabitat)
-
-mcmc_plot(ml_vegPyroBeeRichness)
-mcmc_trace(ml_vegPyroBeeRichness)
-
-## To test for indirect association
-indirect_effect(ml_vegPyroBeeRichness, "b_VegDiversity_scalePyrodiversity", "b_BeeRichness_VegDiversity")
-
 #######Interaction Diversity###########
 bees   <- bf(IntDiversitySiteYearSR ~ scale(Pyrodiversity) + VegDiversity +
                scale(grassland) + scale(deciduous_forest) +
@@ -299,9 +284,8 @@ ML_Models <- list(
   "Functional Dispersion"  = ml_vegPyroBeeFDis,
   "Functional Divergence"  = ml_vegPyroBeeFDiv,
   "Bee Diversity"          = ml_vegPyroBeeDiversity,
-  "Bee Richness"           = ml_vegPyroBeeRichness,
   "Interaction Diversity"  = ml_vegPyroIntDiversity,
-  "Niche Overlap (HL)"     = ml_vegPyroNiche
+  "Niche Overlap"     = ml_vegPyroNiche
 )
 
 dir.create("brms_models/pisgah", recursive = TRUE, showWarnings = FALSE)
@@ -1486,6 +1470,13 @@ c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "
 # 
 # # Subset
 # plot_models_pyrodiv(models_pyro, metrics = c("Pyrodivspec.netis", "PyrodivFEve"))
+
+## Reorder
+new_order <- c("Bee Diversity", "Interaction Diversity", "Functional Dispersion",
+               "Functional Divergence", "Niche Overlap")
+
+ML_Models <- ML_Models[new_order]
+
 
 # Same order as names(models_ML)
 ylabs <- names(ML_Models)
