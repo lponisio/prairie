@@ -29,6 +29,14 @@ spec.data$RawDate <- as.character(spec.data$Date)
 spec.data$DuplicateOfSpecimenRow <- ifelse(duplicated(spec.data) & !is.na(spec.data$UniqueID),
   vctrs::vec_match(spec.data,spec.data), NA_integer_)
 spec.data$SpecimenRow <- seq_len(nrow(spec.data))
+
+## Log exact copies before removing them, using the original raw row numbers.
+duplicate.specimens <- !is.na(spec.data$DuplicateOfSpecimenRow)
+dir.create("prairie_saved/data/cleaning", showWarnings=FALSE, recursive=TRUE)
+write.csv(spec.data[duplicate.specimens, ],
+          "prairie_saved/data/cleaning/duplicate_specimen_rows.csv", row.names=FALSE)
+spec.data <- spec.data[!duplicate.specimens, ]
+
 spec.data$Date <- as.Date(as.character(spec.data$Date), date.format.spec)
 
 spec.data$Year <- format(spec.data$Date, "%Y")
@@ -98,6 +106,23 @@ data.weather <- dplyr::mutate(data.weather, Year=as.integer(format(Date, "%Y")))
 if (!"Method" %in% names(data.weather)) {
   data.weather$Method <- ifelse(data.weather$Veg == "WithVeg", "Net", NA_character_)
 }
+## Add one PRISM summary per site, year, and recorded round.
+climate.file <- "prairie/data/climate/climate.csv"
+if (!file.exists(climate.file)) {
+  stop("Run prairie/dataPrep/relational/0_prep_climate.R before 1prep.R.")
+}
+climate.round <- read.csv(climate.file, colClasses=c(SampleRound="character"))
+climate.round$Site <- dplyr::recode(climate.round$Site,
+  "Turtle Flats"="TF", "North Bottomland"="NB", "South Bottomland"="SB",
+  "Meadowlark"="ML", "Dorris Ranch"="DR", "Sorrenson"="SO")
+climate.keys <- c("Site", "Year", "SampleRound")
+if (anyDuplicated(climate.round[climate.keys])) {
+  stop("Climate summaries must have one row per site, year, and sample round.")
+}
+data.weather <- dplyr::mutate(data.weather, SampleRound=as.character(SampleRound))
+data.weather <- dplyr::left_join(data.weather, climate.round, by=climate.keys,
+                                 relationship="many-to-one", na_matches="never")
+
 write.csv(data.weather,
           file="prairie_saved/data/relational/original/conditions.csv",
           row.names=FALSE)

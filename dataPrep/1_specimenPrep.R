@@ -32,7 +32,7 @@ local.path <- local({
 ## *****************************************************************
 
 setwd(local.path)
-source('prairie/dataPrep/0_prep_climate.R')
+source('prairie/dataPrep/relational/0_prep_climate.R')
 source('prairie/dataPrep/relational/1prep.R')
 source('prairie/dataPrep/relational/2make.R')
 source('prairie/dataPrep/relational/3join.R')
@@ -107,23 +107,11 @@ save(spec, file="../data/spec_all.Rdata")
 write.csv(spec, file="../data/spec_all.csv", row.names=FALSE)
 
 ## ***********************************************************************
-## site/species/sample round level bee data
+## site/species/sample round level pollinator data
 ## ***********************************************************************
-
-specimen.counts <- spec %>%
-  filter(is.na(DuplicateOfSpecimenRow)) %>%
-  summarise(SpecimenCount=n(), UnassignedFamily=sum(is.na(Family)),
-            .by=c(Site, Year, SampleRound))
 
 bee.families <- c("Andrenidae", "Apidae", "Colletidae", "Halictidae",
                   "Megachilidae")
-print("Dim with all insect data")
-dim(spec)
-
-spec <- spec %>% 
-  filter(Family %in% bee.families, is.na(DuplicateOfSpecimenRow))
-print("Dim with only bee data")
-dim(spec)
 
 ## Site, year level
 site.sp.yr <- spec[!is.na(spec$GenusSpecies),] %>%
@@ -136,28 +124,44 @@ site.sp.yr.sr <- spec %>%
   summarise(Abundance = length(GenusSpecies),
             .by = c(Site, Year, SampleRound, GenusSpecies))
 
+## Assign interactions where both partners are identified.
+spec <- spec %>%
+  mutate(PlantPolInteraction = if_else(
+    !is.na(GenusSpecies) & !is.na(PlantGenusSpecies),
+    paste(GenusSpecies, PlantGenusSpecies, sep=" | "), NA))
+
 ## Count all assigned bees. Richness and diversity use identified taxa.
 shannon <- function(names) {
   counts <- table(names)
-  if (!length(counts)) return(NA_real_)
+  if (!length(counts)) return(NA)
   vegan::diversity(counts)
 }
 
 site.sum <- spec %>%
-  summarise(HBAbundance = sum(GenusSpecies == "Apis mellifera", na.rm=TRUE),
-            BombusAbundance = sum(Genus == "Bombus", na.rm=TRUE),
-            NonBombusHBAbundance = sum(!is.na(Genus) & !Genus %in% c("Bombus", "Apis")),
+  mutate(is.bee = Family %in% bee.families,
+         is.bombus = is.bee & Genus %in% "Bombus") %>%
+  summarise(SpecimenCount = n(),
+            PollAbundance = n(),
+            UnassignedFamily = sum(is.na(Family)),
+            HBAbundance = sum(is.bee & GenusSpecies %in% "Apis mellifera"),
+            BombusAbundance = sum(is.bombus),
+            NonBombusHBAbundance = sum(is.bee & !is.na(Genus) &
+                                        !Genus %in% c("Bombus", "Apis")),
             VisitedFloralRichness = n_distinct(PlantGenusSpecies, na.rm=TRUE),
             VisitedFloralDiversity = shannon(PlantGenusSpecies),
-            BombusRichness = n_distinct(GenusSpecies[Genus == "Bombus"], na.rm=TRUE),
-            BombusDiversity = shannon(GenusSpecies[Genus == "Bombus"]),
-            BeeAbundance = n(),
-            BeeRichness = n_distinct(GenusSpecies, na.rm=TRUE),
-            BeeDiversity = shannon(GenusSpecies),
+            BombusRichness = n_distinct(GenusSpecies[is.bombus], na.rm=TRUE),
+            BombusDiversity = shannon(GenusSpecies[is.bombus]),
+            BeeAbundance = sum(is.bee),
+            BeeRichness = n_distinct(GenusSpecies[is.bee], na.rm=TRUE),
+            BeeDiversity = shannon(GenusSpecies[is.bee]),
+            IntRichness = n_distinct(PlantPolInteraction, na.rm=TRUE),
+            IntDiversity = shannon(PlantPolInteraction),
             .by = c(Site, Year, SampleRound))
 
-col.mets <- c("HBAbundance", "BombusAbundance", "NonBombusHBAbundance",
-              "VisitedFloralRichness", "BombusRichness", "BeeAbundance", "BeeRichness")
+col.mets <- c("SpecimenCount", "PollAbundance", "UnassignedFamily",
+              "HBAbundance", "BombusAbundance", "NonBombusHBAbundance",
+              "VisitedFloralRichness", "BombusRichness", "BeeAbundance",
+              "BeeRichness", "IntRichness")
 
 print(paste("number of surveys before summary stats merge",
             nrow(surveys.master.round.year)))
@@ -165,8 +169,6 @@ site.sum <- merge(surveys.master.round.year,
                       site.sum,
                      all.x=TRUE)
 
-site.sum <- left_join(site.sum, specimen.counts, by=c("Site", "Year", "SampleRound"))
-col.mets <- c(col.mets, "SpecimenCount", "UnassignedFamily")
 site.sum[, col.mets][is.na(site.sum[, col.mets])] <- 0
 
 print(paste("number of surveys after", nrow(site.sum)))
@@ -215,11 +217,9 @@ dir.create("../data/splevel_network_metrics", showWarnings = FALSE)
 ## Network metrics require both partners.
 visits <- spec %>% filter(!is.na(PlantGenusSpecies), !is.na(GenusSpecies))
 nets.sr <- makeNets(visits, net.type="YearSR")
-nets.yr <- makeNets(visits, net.type="Year")
 
 ## Bees only
-dim(spec)
-nets.sr.bees <- makeNets(visits,
+nets.sr.bees <- makeNets(filter(visits, Family %in% bee.families),
                          net.type = "YearSR", poll.groups = "Bees")
 sp.lev  <- nets.sr.bees$sp.lev
 net.lev <- nets.sr.bees$net.lev
@@ -308,73 +308,25 @@ spec <- spec %>%
   left_join(mutate(veg.site..yr.sr.sum, SampleRound=as.character(SampleRound)), by=round.keys) %>%
   left_join(veg.rare, by=c("Site", "Year"))
 
-###############################################################
-##      Interaction Richness, Diversity & Uniqueness        ##
-##            Year/Site/Sample Round Level                  ##
+## Count interactions recorded at only one site within a year or round.
+interactions <- spec %>%
+  filter(!is.na(PlantPolInteraction)) %>%
+  distinct(Site, Year, SampleRound, PlantPolInteraction)
 
+IntUniqueSiteYear <- interactions %>%
+  distinct(Site, Year, PlantPolInteraction) %>%
+  mutate(UniqueToSite = n_distinct(Site) == 1, .by = c(Year, PlantPolInteraction)) %>%
+  summarise(UniqueIntSiteYear = sum(UniqueToSite), .by = c(Site, Year))
 
-Interactions <- spec %>%
-  filter(!is.na(GenusSpecies), !is.na(PlantGenusSpecies)) %>%
-  select(Year, Site, SampleRound, GenusSpecies, PlantGenusSpecies) %>% 
-  mutate(
-    PlantPolInteraction = paste(GenusSpecies, PlantGenusSpecies, sep=" | "),
-    YearSiteSampleRound = paste(Year, Site, SampleRound)
-  ) 
+IntUniqueSiteSRYear <- interactions %>%
+  mutate(UniqueToSite = n_distinct(Site) == 1,
+         .by = c(Year, SampleRound, PlantPolInteraction)) %>%
+  summarise(UniqueIntSiteYearSR = sum(UniqueToSite), .by = all_of(round.keys)) %>%
+  left_join(IntUniqueSiteYear, by = c("Site", "Year"), relationship = "many-to-one")
 
-IntAbundances <- Interactions %>% 
-  summarise(
-    n = n(), .by = c(Year, Site, SampleRound, PlantPolInteraction)
-  )
-
-IntTaxaMetrics <- IntAbundances %>% 
-  summarise(
-    IntRichnessSiteYearSR = n_distinct(PlantPolInteraction), 
-    IntDiversitySiteYearSR = diversity(n, index = "shannon"),
-    .by = c(Year, Site, SampleRound)
-  )
-
-
-## unique interactions per Year/Site combination
-IntUniqueSiteYear <- Interactions %>% 
-  filter(!is.na(GenusSpecies), !is.na(PlantGenusSpecies)) %>% 
-  distinct(Year, Site, PlantPolInteraction) %>% 
-  mutate(
-    NSites = n_distinct(Site),
-    UniqueToSite = NSites == 1,
-    .by = c(Year, PlantPolInteraction)
-  ) %>% 
-  summarise(
-    UniqueIntSiteYear = sum(UniqueToSite),
-    .by = c(Year, Site)
-  )
-
-## unique interactions per Year/Site/Sample Round combination
-IntUniqueSiteSRYear <- Interactions %>% 
-  filter(!is.na(GenusSpecies), !is.na(PlantGenusSpecies)) %>% 
-  distinct(Year, Site, SampleRound, PlantPolInteraction) %>% 
-  mutate(
-    NSites = n_distinct(Site),
-    UniqueToSite = NSites == 1,
-    .by = c(Year, SampleRound, PlantPolInteraction)
-  ) %>% 
-  summarise(
-    UniqueIntSiteYearSR = sum(UniqueToSite),
-    .by = c(Year, Site, SampleRound)
-  )
-
-## Merge datasets
-InteractionData <- IntUniqueSiteSRYear %>% 
-  left_join(IntUniqueSiteYear, by = c("Year", "Site"))
-
-InteractionData <- IntTaxaMetrics %>% 
-  left_join(InteractionData, by = c("Year", "Site", "SampleRound"))
-
-spec.net <- spec %>% 
-  left_join(InteractionData, by = c("Year", "Site", "SampleRound"),
-            relationship = "many-to-one")
-
-spec.net <- spec.net %>%
-  mutate(across(c(IntRichnessSiteYearSR, UniqueIntSiteYearSR), ~replace_na(.x, 0L)))
+spec.net <- spec %>%
+  left_join(IntUniqueSiteSRYear, by = round.keys, relationship = "many-to-one") %>%
+  mutate(UniqueIntSiteYearSR = replace_na(UniqueIntSiteYearSR, 0L))
 
 write.csv(spec.net, file='../data/spec_net.csv',
           row.names=FALSE)

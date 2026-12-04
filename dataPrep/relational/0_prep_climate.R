@@ -18,7 +18,7 @@ source(file.path(local.path, "prairie/dataPrep/src/getAPi.R"))
 climate.dir <- file.path(local.path, "prairie/data/climate")
 dir.create(climate.dir, recursive=TRUE, showWarnings=FALSE)
 
-weather_csv <- file.path(local.path, "prairie_saved/data/relational/original/conditions.csv")
+weather_csv <- file.path(local.path, "prairie_saved/data/raw/weather.csv")
 prism.dir <- file.path(local.path, "prairie_saved/data/raw/prism")
 daily_precip_dir <- file.path(prism.dir, "daily_precip")
 daily_temp_dir <- file.path(prism.dir, "daily_temp")
@@ -30,12 +30,12 @@ monthly_normals_file <- file.path(prism.dir, "PRISM_tmean_30yr_normal_800m_month
 
 weather <- read_csv(weather_csv, col_types = cols(Date = col_character())) %>%
   mutate(
-    Date = as.Date(parse_date_time(Date, orders = c("ymd", "mdy"), tz = "UTC")),
+    Date = as.Date(Date, format = "%y%m%d"),
     Year = year(Date)
   )
 
 weather <- weather %>%
-  filter(!is.na(SampleRound)) |>
+  filter(!is.na(Date), !is.na(SampleRound)) |>
   mutate(Site = case_when(
     Site == "TF" ~ "Turtle Flats",
     Site == "NB" ~ "North Bottomland",
