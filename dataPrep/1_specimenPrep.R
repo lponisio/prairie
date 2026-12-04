@@ -19,13 +19,8 @@ library(dplyr)
 library(geosphere)
 
 ## Use the lab's computer-specific paths.
-local.path <- local({
-  source("~/lab_paths.R", local=TRUE)
-  if (!exists("local.path", inherits=FALSE) || !dir.exists(local.path)) {
-    stop("Check the Dropbox path for this computer in ~/lab_paths.R.")
-  }
-  normalizePath(local.path)
-})
+source(if (file.exists("~/get_lab_path.R")) "~/get_lab_path.R" else "C:/get_lab_path.R")
+local.path <- get.lab.path()
 
 ## *****************************************************************
 ## create relational database, add species IDs

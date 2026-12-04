@@ -7,8 +7,22 @@ source('prairie/dataPrep/relational/src/misc.R')
 dir.create("prairie_saved/data/relational/original",
            showWarnings = FALSE, recursive = TRUE)
 
-## load data
-spec.data <- read.csv("prairie_saved/data/raw/specimens.csv",  stringsAsFactors=FALSE)
+## Compare all raw fields before converting numbers, dates, or missing values.
+spec.raw <- read.csv("prairie_saved/data/raw/specimens.csv",
+                     colClasses="character", na.strings=NULL)
+duplicate.specimens <- duplicated(spec.raw)
+specimen.rows <- seq_len(nrow(spec.raw))
+first.rows <- vctrs::vec_match(spec.raw, spec.raw)
+
+duplicate.review <- spec.raw[duplicate.specimens, ]
+duplicate.review$RawDate <- duplicate.review$Date
+duplicate.review$DuplicateOfSpecimenRow <- first.rows[duplicate.specimens]
+duplicate.review$SpecimenRow <- specimen.rows[duplicate.specimens]
+dir.create("prairie_saved/data/cleaning", showWarnings=FALSE, recursive=TRUE)
+write.csv(duplicate.review, "prairie_saved/data/cleaning/duplicate_specimen_rows.csv",
+          row.names=FALSE)
+
+spec.data <- type.convert(spec.raw[!duplicate.specimens, ], as.is=TRUE)
 
 ## *******************************************************
 ## next we will create the data structures that that we
@@ -26,17 +40,8 @@ date.format.spec <-  "%y%m%d"
 print(date.format.spec)
 
 spec.data$RawDate <- as.character(spec.data$Date)
-spec.data$DuplicateOfSpecimenRow <- ifelse(duplicated(spec.data) & !is.na(spec.data$UniqueID),
-  vctrs::vec_match(spec.data,spec.data), NA_integer_)
-spec.data$SpecimenRow <- seq_len(nrow(spec.data))
-
-## Log exact copies before removing them, using the original raw row numbers.
-duplicate.specimens <- !is.na(spec.data$DuplicateOfSpecimenRow)
-dir.create("prairie_saved/data/cleaning", showWarnings=FALSE, recursive=TRUE)
-write.csv(spec.data[duplicate.specimens, ],
-          "prairie_saved/data/cleaning/duplicate_specimen_rows.csv", row.names=FALSE)
-spec.data <- spec.data[!duplicate.specimens, ]
-
+spec.data$DuplicateOfSpecimenRow <- NA_integer_
+spec.data$SpecimenRow <- specimen.rows[!duplicate.specimens]
 spec.data$Date <- as.Date(as.character(spec.data$Date), date.format.spec)
 
 spec.data$Year <- format(spec.data$Date, "%Y")

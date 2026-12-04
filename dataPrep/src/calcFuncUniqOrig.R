@@ -1,5 +1,19 @@
-## Functional roles (Coux et al. 2016) and community functional diversity.
-## All community scales share one species pool, Gower matrix and PCoA.
+## Community functional diversity.
+
+## Match trait names to sampled taxa and check trait values.
+prep.bee.traits <- function(traits, sampled.names, lut) {
+  traits <- traits %>%
+    mutate(GenusSpecies = replace_from_taxonomy(GenusSpecies, "Animalia", lut)) %>%
+    filter(GenusSpecies != "", GenusSpecies %in% sampled.names) %>%
+    distinct()
+  if (anyDuplicated(traits$GenusSpecies)) stop("Conflicting trait rows for a species")
+  for (k in c("MeanITD","d")) {
+    value <- suppressWarnings(as.numeric(as.character(traits[[k]])))
+    if (any(!is.na(traits[[k]]) & !is.finite(value))) stop("Invalid numeric trait in ",k)
+    traits[[k]] <- value
+  }
+  traits
+}
 
 ## A community matrix with explicit rows for sampled communities, including
 ## those without bees or without taxa represented in the trait data.
@@ -30,114 +44,58 @@ make.comm.matrix <- function(spec, events, keys, taxa, suffix, coverage=TRUE) {
   list(groups=groups, a=a)
 }
 
-## Species-level raw distances, not within-community z-scores.
-## Uniqueness is independent of abundance; originality uses the weighted
-## centroid, as Coux et al. did for pollinators (w.abun=TRUE).
-## Also retain the unweighted species-centered version.
-calc.species.roles <- function(coords, abundance, w.abun=TRUE) {
-  n <- nrow(coords)
-  p <- if (w.abun) abundance/sum(abundance) else rep(1/n, n)
-  center <- colSums(coords*p)
-  originality <- sqrt(rowSums(sweep(coords, 2, center)^2))
-  unweightedOriginality <- sqrt(rowSums(sweep(coords, 2, colMeans(coords))^2))
-  uniq <- rep(NA_real_, n)
-  if (n > 1) {
-    d <- as.matrix(dist(coords))
-    diag(d) <- Inf
-    uniq <- apply(d, 1, min)
-  }
-  data.frame(GenusSpecies=rownames(coords), uniq=unname(uniq),
-             originality=unname(originality),
-             unweightedOriginality=unname(unweightedOriginality), row.names=NULL)
-}
-
-calcFuncUniqOrigComm <- function(traits, weights, a, w.abun=TRUE,
-                                corr='cailliez', fd.ids=rownames(a)) {
+calc.community.fd <- function(traits, weights, a, w.abun=TRUE, corr="cailliez") {
   a <- as.matrix(a[, rownames(traits), drop=FALSE])
-  fd.a <- a[fd.ids, , drop=FALSE]
-  fd <- data.frame(commID=rownames(fd.a), BeeFDis=NA_real_,
-                   BeeFEve=NA_real_, BeeFDiv=NA_real_)
-  empty.roles <- data.frame(commID=character(), GenusSpecies=character(),
-                            uniq=numeric(), originality=numeric(),
-                            unweightedOriginality=numeric())
+  fd <- data.frame(commID=rownames(a), BeeFDis=rep(NA_real_, nrow(a)),
+                   BeeFEve=rep(NA_real_, nrow(a)), BeeFDiv=rep(NA_real_, nrow(a)))
   keep <- rowSums(a) > 0
-  if (!any(keep)) return(list(fd=fd, by.comm.mets=empty.roles,
-                              coords=NULL, distances=NULL, eigenvalues=NULL))
-  keep.fd <- rowSums(fd.a) > 0
-  present.a <- fd.a[keep.fd, , drop=FALSE]
-  quality <- NA_real_
-  if (nrow(traits) == 1) {
-    trait.dist <- dist(matrix(0, 1, 1, dimnames=list(rownames(traits), NULL)))
-    coords <- matrix(0, 1, 1, dimnames=list(rownames(traits), 'Axis1'))
-    eigenvalues <- 0
-    fd$BeeFDis[keep.fd] <- 0
-  } else {
-    ## Gower range-standardizes ITD and treats categorical traits as nominal.
-    ## Missing traits are omitted pairwise, not coded as a new category.
-    trait.dist <- FD::gowdis(traits, w=weights)
-    if (anyNA(trait.dist)) {
-      bad <- which(is.na(as.matrix(trait.dist)), arr.ind=TRUE)
-      stop('No comparable traits for some species pairs: ',
-           paste(head(rownames(traits)[bad[,1]], 10), collapse=', '),
-           '. Review the trait data rather than assigning arbitrary distances.')
-    }
-    if (all(trait.dist == 0)) {
-      coords <- matrix(0, nrow(traits), 1,
-                       dimnames=list(rownames(traits), 'Axis1'))
-      eigenvalues <- 0
-      fd$BeeFDis[keep.fd] <- 0
-    } else if (nrow(traits) == 2L) {
-      # One-dimensional ordination for a two-species pool.
-      delta <- as.numeric(trait.dist)
-      coords <- matrix(c(-delta/2,delta/2),ncol=1,
-                       dimnames=list(rownames(traits),"Axis1"))
-      eigenvalues <- sum(coords^2)
-      p <- present.a[,1] / rowSums(present.a)
-      fd$BeeFDis[keep.fd] <- 2*p*(1-p)*delta
-    } else {
-      ## dbFD uses a single regional ordination based on the round matrix.
-      ## All pooled communities use its coordinates for species roles.
-      ## Its default m="max"
-      ## selects the number of axes for FRic and FDiv from community richness.
-      ## FRic must be enabled to calculate FDiv, but need not be exported.
-      calc.hull <- any(rowSums(present.a > 0) >= 3)
-      fit <- FD::dbFD(trait.dist, a=present.a, w.abun=w.abun,
-                      corr=corr, m='min', calc.FRic=calc.hull, calc.FDiv=calc.hull,
-                      calc.CWM=FALSE, print.pco=TRUE)
-      coords <- as.matrix(fit$x.axes)
-      eigenvalues <- fit$x.values
-      if (!is.null(fit$qual.FRic)) quality <- fit$qual.FRic
-      fd$BeeFDis[keep.fd] <- unname(fit$FDis)
-      fd$BeeFEve[keep.fd] <- unname(fit$FEve)
-      if (!is.null(fit$FDiv)) fd$BeeFDiv[keep.fd] <- unname(fit$FDiv)
-    }
+  if (!any(keep) || nrow(traits) < 2L) return(fd)
+  present.a <- a[keep, , drop=FALSE]
+
+  ## Gower range-standardizes ITD and treats categorical traits as nominal.
+  ## Missing traits are omitted pairwise, not coded as a new category.
+  trait.dist <- FD::gowdis(traits, w=weights)
+  if (anyNA(trait.dist)) {
+    bad <- which(is.na(as.matrix(trait.dist)), arr.ind=TRUE)
+    stop('No comparable traits for some species pairs: ',
+         paste(head(rownames(traits)[bad[,1]], 10), collapse=', '),
+         '. Review the trait data rather than assigning arbitrary distances.')
   }
-  roles <- lapply(which(keep), function(i) {
-    present <- a[i, ] > 0
-    x <- coords[colnames(a)[present], , drop=FALSE]
-    abundance <- as.numeric(a[i, present])
-    out <- calc.species.roles(x, abundance, w.abun=w.abun)
-    out$commID <- rownames(a)[i]
-    out
-  })
+  if (all(trait.dist == 0)) {
+    fd$BeeFDis[keep] <- 0
+  } else if (nrow(traits) == 2L) {
+    # One-dimensional ordination for a two-species pool.
+    delta <- as.numeric(trait.dist)
+    p <- present.a[,1] / rowSums(present.a)
+    fd$BeeFDis[keep] <- 2*p*(1-p)*delta
+  } else {
+    ## dbFD uses a single regional ordination based on the round matrix.
+    ## Its default m="max"
+    ## selects the number of axes for FRic and FDiv from community richness.
+    ## FRic must be enabled to calculate FDiv, but need not be exported.
+    calc.hull <- any(rowSums(present.a > 0) >= 3)
+    fit <- FD::dbFD(trait.dist, a=present.a, w.abun=w.abun,
+                    corr=corr, m='min', calc.FRic=calc.hull, calc.FDiv=calc.hull,
+                    calc.CWM=FALSE, print.pco=TRUE)
+    fd$BeeFDis[keep] <- unname(fit$FDis)
+    fd$BeeFEve[keep] <- unname(fit$FEve)
+    if (!is.null(fit$FDiv)) fd$BeeFDiv[keep] <- unname(fit$FDiv)
+  }
   fd <- fd %>% mutate(across(c(BeeFDis, BeeFEve, BeeFDiv),
                              ~replace(.x, !is.finite(.x), NA_real_)))
-  richness <- rowSums(fd.a > 0)
+  richness <- rowSums(a > 0)
   fd$BeeFDis[richness < 2] <- NA_real_
   fd$BeeFEve[richness < 3] <- NA_real_
   fd$BeeFDiv[richness < 3] <- NA_real_
-  list(fd=fd, by.comm.mets=bind_rows(roles), coords=coords,
-       distances=trait.dist, eigenvalues=eigenvalues, qual.FRic=quality)
+  fd
 }
 
-## Join one set of diversity and species scores to the specimen data.
-add.community.traits <- function(spec.net, community, keys, suffix, out, roles) {
-  groups <- community$groups %>% select(all_of(keys),commID,BeeTraitAbundance,BeeTraitRichness,BeeTraitCoverage)
-  fd <- left_join(groups,out$fd,by="commID",relationship="one-to-one") %>%
-    select(-commID) %>% rename_with(~paste0(.x,suffix),-all_of(keys))
-  by.sp <- inner_join(select(groups,all_of(keys),commID),roles,by="commID") %>%
-    select(all_of(keys),GenusSpecies,uniq,originality) %>%
-    rename_with(~paste0(.x,suffix),c(uniq,originality))
-  left_join(spec.net,fd,by=keys,relationship="many-to-one") %>%
-    left_join(by.sp,by=c(keys,"GenusSpecies"),relationship="many-to-one")
+## Join round-level diversity and trait coverage to the specimen data.
+add.community.traits <- function(spec.net, community, keys, suffix, fd) {
+  groups <- community$groups %>%
+    select(all_of(keys), commID, BeeTraitAbundance, BeeTraitRichness, BeeTraitCoverage)
+  metrics <- left_join(groups, fd, by="commID", relationship="one-to-one") %>%
+    select(-commID) %>%
+    rename_with(~paste0(.x, suffix), -all_of(keys))
+  left_join(spec.net, metrics, by=keys, relationship="many-to-one")
 }
