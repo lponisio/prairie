@@ -21,10 +21,6 @@ source(file.path(save.dir, "src/AddData.R"))
 # all_IDs.R loads cleaning.R and calls checkSpeciesIDs() after defining sp.ids.
 source(file.path(save.dir, "all_IDs.R"))
 
-spec.data$Order <- spec.data$Family <- spec.data$Genus <- spec.data$SubGenus <-
-  spec.data$SubSpecies <- spec.data$Sex <- spec.data$Determiner <-
-  spec.data$Author <- NA
-
 spec.data <- add.to.data(
   sp.ids = sp.ids, spec.dat = spec.data, output_dir = cleaning.dir
 )

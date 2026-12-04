@@ -359,7 +359,7 @@ plot_effect <- function(fits, focal, resp = NULL, data = NULL,
     geom_line(linewidth = 1, linetype = lt) +
     labs(x = x_label, y = y_label) +
     theme_classic() +
-    theme(axis.text = element_text(size = 18), axis.title = element_text(size = 20))
+    theme(axis.text = element_text(size = 14), axis.title = element_text(size = 14))
 }
 
 ## This function plots indirect effects by multplying posterior draws and dividing by the standard deviation

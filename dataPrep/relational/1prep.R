@@ -25,6 +25,10 @@ print(head(spec.data$Date))
 date.format.spec <-  "%y%m%d"
 print(date.format.spec)
 
+spec.data$RawDate <- as.character(spec.data$Date)
+spec.data$DuplicateOfSpecimenRow <- ifelse(duplicated(spec.data) & !is.na(spec.data$UniqueID),
+  vctrs::vec_match(spec.data,spec.data), NA_integer_)
+spec.data$SpecimenRow <- seq_len(nrow(spec.data))
 spec.data$Date <- as.Date(as.character(spec.data$Date), date.format.spec)
 
 spec.data$Year <- format(spec.data$Date, "%Y")
@@ -60,10 +64,6 @@ spec.data$PlantGenusSpecies <- fix.white.space(spec.data$PlantGenusSpecies)
 ## assign species IDs *********************************************
 source('prairie/dataPrep/speciesIDs/AssignSpecies.R')
 
-write.csv(spec.data, file="prairie_saved/data/relational/original/specimens.csv",
-          row.names=FALSE)
-
-
 ## *******************************************************
 ## create conditions file
 
@@ -76,6 +76,7 @@ print(head(data.weather$Date))
 date.format.weather <-  "%y%m%d"
 print(date.format.weather)
 
+data.weather$RawDate <- as.character(data.weather$Date)
 data.weather$Date <- as.Date(as.character(data.weather$Date), date.format.weather)
 
 check.data.weather <- aggregate(data.weather$TimeStart,
@@ -88,7 +89,16 @@ check.data.weather <- aggregate(data.weather$TimeStart,
 check.data.weather
 
 ## write unique data to a table
-write.csv(unique(data.weather),
+## Keep the field-recorded rounds, including rounds spanning multiple dates.
+data.weather$DuplicateOfConditionsRow <- ifelse(duplicated(data.weather),
+  vctrs::vec_match(data.weather, data.weather), NA_integer_)
+data.weather <- dplyr::mutate(data.weather, Year=as.integer(format(Date, "%Y")))
+## In the synced weather file, WithVeg identifies the previously recorded net surveys.
+## Other rows have no confirmed net effort.
+if (!"Method" %in% names(data.weather)) {
+  data.weather$Method <- ifelse(data.weather$Veg == "WithVeg", "Net", NA_character_)
+}
+write.csv(data.weather,
           file="prairie_saved/data/relational/original/conditions.csv",
           row.names=FALSE)
 ## *******************************************************
@@ -105,7 +115,7 @@ data.geo$SiteBlockTransect <- paste(data.geo$Site,
 table(data.geo$SiteBlockTransect)[table(data.geo$SiteBlockTransect) > 1]
 
 
-data.geo <- data.geo[!duplicated(data.geo$SiteBlockTransect),]
+## Keep duplicate locations visible to the geography checks in 2make.R.
 
 table(data.geo$SiteBlockTransect)
 
@@ -136,10 +146,20 @@ veg.data$PlantGenusSpecies[veg.data$PlantGenusSpecies == "#N/A"] <- ""
 print("veg data date format")
 print(head(veg.data$Date))
 date.format.veg <-  "%y%m%d"
+veg.data$VegRow <- seq_len(nrow(veg.data))
+veg.data$RawDate <- as.character(veg.data$Date)
 veg.data$Date <- as.Date(as.character(veg.data$Date), date.format.veg)
 veg.data$Year <- format(veg.data$Date, "%Y")
 print("double check date format")
 print(head(veg.data$Date))
 
+## Check pollinator determinations and plant names before exporting both tables.
+raw.dir <- "prairie_saved/data/raw"
+check.dir <- "prairie_saved/data/cleaning/taxonomy"
+dir.create(check.dir, recursive=TRUE, showWarnings=FALSE)
+source("prairie/dataPrep/relational/src/taxonomy_gbif.R")
+source("prairie/dataPrep/relational/src/check_prairie_taxa.R")
+
+write.csv(spec.data, "prairie_saved/data/relational/original/specimens.csv", row.names=FALSE)
 write.csv(veg.data, file="prairie_saved/data/relational/original/veg.csv",
           row.names=FALSE)

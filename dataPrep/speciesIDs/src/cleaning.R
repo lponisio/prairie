@@ -128,6 +128,7 @@ checkSpeciesIDs <- function(path = NULL,
     }
 
     txt <- readLines(path, warn = FALSE)
+    txt <- txt[!grepl("^\\s*#", txt)]
 
     ## Assignment style:
     ## sp.ids[["Name"]] <- list(
@@ -175,7 +176,7 @@ checkSpeciesIDs <- function(path = NULL,
   ## ------------------------------------------------------------
   ## Load sp.ids
   ## ------------------------------------------------------------
-  if (!is.null(path)) {
+  if (!is.null(path) && is.null(sp.ids)) {
     env <- new.env(parent = baseenv())
     sys.source(path, envir = env)
     if (!exists("sp.ids", envir = env, inherits = FALSE)) {

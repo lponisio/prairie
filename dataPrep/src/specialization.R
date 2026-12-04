@@ -7,6 +7,7 @@ calcSpec <- function(nets, dist.metric="gower"){
   nets <- nets[sapply(nets, function(x){
     all(dim(x) > 2)
   })]
+  if (!length(nets)) return(data.frame())
   species.lev <- lapply(nets, function(x){
     sl <- specieslevel(x)
     sl$'higher level'$tot.int <- colSums(x)[colSums(x) != 0]
@@ -57,8 +58,9 @@ getSpec <- function(species.lev, names.net, seps="_"){
   all.pp$Year <- strsplit(names.net, seps)[[1]][2]
   all.pp$SpSiteYear <- paste0(all.pp$GenusSpecies, all.pp$Site, all.pp$Year)
   
-  SR <- try(strsplit(names.net, seps)[[1]][3], silent=TRUE)
-  if(!is.na(SR)){
+  parts <- strsplit(names.net, seps)[[1]]
+  if(length(parts) >= 3L){
+    SR <- parts[3]
     all.pp$SampleRound <- SR
     all.pp$SpSiteYear <- paste0(all.pp$GenusSpecies, all.pp$Site,
                                 all.pp$Year, all.pp$SampleRound)

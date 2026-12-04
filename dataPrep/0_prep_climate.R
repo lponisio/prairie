@@ -5,38 +5,37 @@
 library(tidyverse)
 library(lubridate)
 
-setwd('C:/')
-source("lab_paths.R")
-local.path
+## Use the lab's computer-specific paths.
+local.path <- local({
+  source("~/lab_paths.R", local=TRUE)
+  if (!exists("local.path", inherits=FALSE) || !dir.exists(local.path)) {
+    stop("Check the Dropbox path for this computer in ~/lab_paths.R.")
+  }
+  normalizePath(local.path)
+})
 
-dir.bombus <- file.path(local.path, "prairie/dataPrep")
-setwd(dir.bombus)
+source(file.path(local.path, "prairie/dataPrep/src/getAPi.R"))
+climate.dir <- file.path(local.path, "prairie/data/climate")
+dir.create(climate.dir, recursive=TRUE, showWarnings=FALSE)
 
-source("src/getAPi.R")
-setwd("../../prairie_saved")
-dir.create("../prairie/data/climate")
-
-#sites_shp_path <- file.path("spatial", "sites.shp")
-weather_csv <- "data/relational/original/conditions.csv"
-
-# Precipitation paths
-daily_precip_dir <- "data/raw/prism/daily_precip"
-
-# Temperature paths
-daily_temp_dir <- "data/raw/prism/daily_temp"
-monthly_normals_file <- "data/raw/prism/PRISM_tmean_30yr_normal_800m_monthly_normals.csv"
+weather_csv <- file.path(local.path, "prairie_saved/data/relational/original/conditions.csv")
+prism.dir <- file.path(local.path, "prairie_saved/data/raw/prism")
+daily_precip_dir <- file.path(prism.dir, "daily_precip")
+daily_temp_dir <- file.path(prism.dir, "daily_temp")
+monthly_normals_file <- file.path(prism.dir, "PRISM_tmean_30yr_normal_800m_monthly_normals.csv")
 
 ## *******************************************************************
-## Create a round level summary of weather (rounds extend over
-## multiple days)
+## Use the recorded sample rounds to identify the dates covered by each round.
 ## *******************************************************************
 
-weather <- read_csv(weather_csv) %>%
+weather <- read_csv(weather_csv, col_types = cols(Date = col_character())) %>%
   mutate(
-    Date = as.Date(Date, format = "%m/%d/%y"),
-    Year = as.numeric(year(Date))
-  )  %>%
-  filter(SampleRound > 0) |> 
+    Date = as.Date(parse_date_time(Date, orders = c("ymd", "mdy"), tz = "UTC")),
+    Year = year(Date)
+  )
+
+weather <- weather %>%
+  filter(!is.na(SampleRound)) |>
   mutate(Site = case_when(
     Site == "TF" ~ "Turtle Flats",
     Site == "NB" ~ "North Bottomland",
@@ -350,8 +349,7 @@ climate_combined <- climate_combined %>%
   left_join(climate_variability,
             by = c("Site", "Year"))
 
-write.csv(climate_combined, file =
-                              "../prairie/data/climate/climate.csv", row.names=FALSE)
+write.csv(climate_combined, file = file.path(climate.dir, "climate.csv"), row.names=FALSE)
 
 # # ===============================================
 # # Compute cumulative and round precipitation

@@ -1505,10 +1505,10 @@ ggsave(filename = "Deciduous.jpg", plot = plotsDeciduous,
        path = "figures/pisgah/all_metrics/", width = 12, height = 10)
 
 ggsave(filename = "floraldiversity.jpg", plot = plotsFloral, 
-       path = "figures/pisgah/all_metrics/", width = 12, height = 10)
+       path = "figures/pisgah/all_metrics/", width = 8, height = 6)
 
 ggsave(filename = "floralPyro.jpg", plot = p_veg, 
-       path = "figures/pisgah/all_metrics/", width = 8, height = 6)
+       path = "figures/pisgah/all_metrics/", width = 10, height = 6)
 
 
 ## Create hisgtogram

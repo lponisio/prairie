@@ -385,7 +385,7 @@ sp.ids[["Bombus_vosnesenskii_male"]] <- list(
     Sex = "male",
     Caste = "",
     Author = "Radoszkowski, 1862",
-    Determiner = "A.S.Jakcson",
+    Determiner = "A.S.Jackson",
     temp.id = c(1206, 1209, 1215, 1216, 1217, 1219, 1221, 1225, 1321, 1331, 
                 1363, 1399, 1429
     )
@@ -473,7 +473,7 @@ sp.ids[["Protosmia_rubifloris_female"]] <- list(
   Sex = "female",
   Caste = "",
   Author = "Cockerell, 1898",
-  Determiner = "A.S.Jakcson",
+  Determiner = "A.S.Jackson",
   temp.id = c(201, 368, 376, 1536
   )
 )
@@ -489,7 +489,7 @@ sp.ids[["Coelioxys_rufitarsis_male"]] <- list(
   Sex = "male",
   Caste = "",
   Author = "Smith, 1854",
-  Determiner = "A.S.Jakcson",
+  Determiner = "A.S.Jackson",
   temp.id = c(323
   )
 )
@@ -1249,7 +1249,7 @@ sp.ids[["Hoplitis_producta_female"]] <- list(
     Sex = "female",
     Caste = "",
     Author = "Cresson, 1864",
-    Determiner = "A.S.Jakcson",
+    Determiner = "A.S.Jackson",
     temp.id = c(581, 751, 793, 1044
     )
 )
@@ -2062,7 +2062,7 @@ sp.ids[["Melissodes_communis_female"]] <- list(
     Sex = "female",
     Caste = "",
     Author = "Cresson, 1878",
-    Determiner = "A.S.Jakcson",
+    Determiner = "A.S.Jackson",
     temp.id = c(951, 953, 954, 984, 1002, 1381
     )
 )
@@ -2505,4 +2505,5 @@ sp.ids[["Osmia_texana_female"]] <- list(
 
 
 source(file.path(save.dir, 'src/cleaning.R'))
-checkSpeciesIDs(sp.ids = sp.ids, project_abbrev = "PI-")
+id.check <- checkSpeciesIDs(sp.ids = sp.ids, path=file.path(save.dir, "all_IDs.R"), project_abbrev = "PI-")
+if (nrow(id.check$source_duplicate_element_names)) stop("Repeated active ID-list element names; see cleaning reports.")

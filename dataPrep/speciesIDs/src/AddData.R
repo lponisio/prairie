@@ -1,75 +1,37 @@
-add.to.data <- function(sp.ids, spec.dat,
-                        output_dir = "prairie_saved/data/cleaning") {
-
-    if (!dir.exists(output_dir) &&
-        !dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)) {
-      stop("Could not create ID diagnostic directory: ", output_dir)
-    }
-
-
-    lengths <- sapply(sp.ids, function(x) length(x$temp.id))
-    cats <- names(sp.ids[[1]])[names(sp.ids[[1]]) != "temp.id"]
-    ## Confirm that each of the ids have all the categories in cat
-    ##Make temporary id list and remove all temp_id from it
-    sp <- sp.ids
-    for (i in 1:length(sp)) { 
-      sp[[i]] <- sp[[i]][which(names(sp[[i]]) != "temp.id")]
-      }
-
-    non_matching_sublists <- list()
-    # Check each sublist in sp
-    for (i in 1:length(sp)) {
-      if (length(sp[[i]]) == length(cats)) {
-        ## print("All sp.ids match in length with cats")
-      } else {
-        non_matching_sublists <- append(non_matching_sublists, list(sp[[i]]))
-      }
-    }
-    print(non_matching_sublists)
-
-    ## make into data-frame
-    dd <- sapply(cats, function(cat)
-        rep(sapply(sp.ids, function(x) x[[cat]]), lengths))
-    TempID <- unlist(sapply(sp.ids, function(x) x$temp.id))
-
-    ## check for duplicates
-    if(sum(table(TempID) > 1) > 0) {
-      cat('!!!Duplicate TempID found!!!\n')
-      tab.dup <- table(TempID)[table(TempID) > 1]
-      print(tab.dup )
-      names.dup <- names(TempID)[duplicated(TempID)]
-      dup.id <- TempID[duplicated(TempID)]
-      names(dup.id) <- names.dup 
-      write.csv(dup.id, file=file.path(output_dir, "dup_IDs_names.csv"))
-    }
-
-    ## check that no IDs are already present in main data-set
-    if(any(TempID %in% spec.dat$UniqueID[!is.na(spec.dat$Species)])) {
-        cat('!!!TempID already present!!!\n')
-        dup.temp <- TempID[TempID %in%
-                     spec.dat$UniqueID[!is.na(spec.dat$Species)]]
-        print(dup.temp)
-        write.csv(dup.temp, file=file.path(output_dir, "dup_IDs_2.csv"))
-    }
-    ind <- match(TempID, spec.dat$UniqueID)
-
-    if(any(is.na(ind))){
-      bad.ids <- TempID[is.na(ind)]
-      print("bad temp ID")
-      print(bad.ids)
-        write.csv(bad.ids, file=file.path(output_dir, "ids_not_in_specimens.csv"))
-    }
-
-    good.ids <- !is.na(ind)
-
-    ind <- ind[good.ids]
-
-    spec.dat[ind, cats] <- ""
-
-    spec.dat[ind, cats] <- dd[good.ids, cats]
-
-    return(spec.dat)
+add.to.data <- function(sp.ids, spec.dat, output_dir) {
+  ids <- dplyr::bind_rows(lapply(sp.ids, function(rec) {
+    if (!length(rec$temp.id)) return(NULL)
+    as.data.frame(rec, stringsAsFactors=FALSE)
+  }), .id="Element")
+  repeated <- function(x) duplicated(x) | duplicated(x, fromLast=TRUE)
+  raw.id <- trimws(as.character(spec.dat$UniqueID))
+  primary.ids <- raw.id[is.na(spec.dat$DuplicateOfSpecimenRow)]
+  ambiguous <- raw.id %in% primary.ids[repeated(primary.ids)] | is.na(raw.id) | raw.id == ""
+  write.csv(spec.dat[ambiguous | repeated(raw.id), ], file.path(output_dir, "repeated_or_missing_raw_ids.csv"), row.names=FALSE)
+  if (!nrow(ids)) return(spec.dat)
+  ids$temp.id <- trimws(as.character(ids$temp.id))
+  idx <- match(raw.id, ids$temp.id)
+  ok <- !ambiguous & !is.na(idx) & !raw.id %in% ids$temp.id[repeated(ids$temp.id)]
+  write.csv(ids[!ids$temp.id %in% raw.id | ids$temp.id %in% raw.id[ambiguous] |
+                repeated(ids$temp.id), ], file.path(output_dir, "unapplied_ids.csv"), row.names=FALSE)
+  fields <- setdiff(names(ids), c("temp.id", "Element"))
+  conflicts <- list()
+  for (field in intersect(fields,names(spec.dat))) {
+    old <- as.character(spec.dat[[field]])
+    new <- as.character(ids[[field]][idx])
+    clash <- which(ok & !is.na(old) & nzchar(old) & !is.na(new) & nzchar(new) & old != new)
+    if (length(clash)) conflicts[[field]] <- data.frame(SpecimenRow=spec.dat$SpecimenRow[clash],
+      UniqueID=raw.id[clash],Field=field,RawValue=old[clash],AssignedValue=new[clash])
+  }
+  empty <- data.frame(SpecimenRow=integer(),UniqueID=character(),Field=character(),
+                      RawValue=character(),AssignedValue=character())
+  review <- dplyr::bind_rows(c(list(empty),conflicts))
+  write.csv(review,file.path(output_dir,"conflicting_raw_determinations.csv"),row.names=FALSE)
+  ok <- ok & !spec.dat$SpecimenRow %in% review$SpecimenRow
+  for (field in fields) {
+    if (!field %in% names(spec.dat)) spec.dat[[field]] <- NA_character_
+    supplied <- ok & !is.na(ids[[field]][idx]) & nzchar(trimws(ids[[field]][idx]))
+    spec.dat[[field]][supplied] <- ids[[field]][idx[supplied]]
+  }
+  spec.dat
 }
-
-
-
